@@ -1,0 +1,39 @@
+{
+  "name": "sonar-web-search-mcp",
+  "version": "1.0.0",
+  "description": "MCP stdio web search server powered by Perplexity Sonar Pro, Sonar Deep Research, and Sonar via sap-aic-openai-proxy.",
+  "type": "module",
+  "bin": {
+    "sonar-web-search-mcp": "./bin/sonar-web-search-mcp.mjs"
+  },
+  "main": "./src/index.mjs",
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node bin/sonar-web-search-mcp.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "web-search",
+    "perplexity",
+    "sonar-pro",
+    "sonar-deep-research",
+    "sap-aic-openai-proxy"
+  ],
+  "author": "Chirag Singhal <chirag@oriz.in>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/chirag127/sonar-web-search-mcp.git"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.3.6"
+  }
+}
