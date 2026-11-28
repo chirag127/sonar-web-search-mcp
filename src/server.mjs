@@ -1,5 +1,7 @@
 /**
- * MCP server definition registering `sonar_search`, `sonar_research`, and `sonar_fact_check`.
+ * MCP server definition registering generalized web-search tools (`sonar_search`,
+ * `sonar_research`, `sonar_fact_check`, `sonar_list_models`) for any realtime
+ * web-grounded model behind sap-aic-openai-proxy or another OpenAI-compatible gateway.
  */
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -33,6 +35,10 @@ const FactCheckOutputSchema = SearchOutputSchema.extend({
 });
 
 const FilterFields = {
+  model: z.string().min(1).optional()
+    .describe('Optional model ID override for any realtime web-grounded model (e.g. sonar-pro, sonar-deep-research, sonar, gpt-4o-search-preview, openai/gpt-4o:online).'),
+  search_context_size: z.enum(['low', 'medium', 'high']).optional()
+    .describe('Optional web_search_options context depth for OpenAI/OpenRouter search models.'),
   recency: z.enum(['hour', 'day', 'week', 'month', 'year']).optional()
     .describe('Restrict search freshness to recent content.'),
   include_domains: z.array(z.string().min(1)).max(20).optional()
@@ -56,7 +62,8 @@ function toolErrorResult(error) {
 }
 
 /**
- * Construct an initialized `McpServer` wired to `sap-aic-openai-proxy`.
+ * Construct an initialized `McpServer` wired to `sap-aic-openai-proxy` or any
+ * OpenAI-compatible web-search gateway.
  */
 export function createSonarMcpServer({
   config = loadConfig(),
@@ -71,8 +78,8 @@ export function createSonarMcpServer({
   server.registerTool(
     'sonar_search',
     {
-      title: 'Sonar Pro Web Search',
-      description: 'Search the live web using Perplexity Sonar Pro via sap-aic-openai-proxy, returning a grounded answer and deduplicated source URLs.',
+      title: 'Web Search (Sonar Pro / Web Models)',
+      description: 'Search the live web using Perplexity Sonar Pro or any configured realtime web-search model via sap-aic-openai-proxy, returning a grounded answer and deduplicated source URLs.',
       inputSchema: z.object({
         query: z.string().min(1).describe('Search query or question to answer using live web results.'),
         focus: z.enum(['detailed', 'concise', 'sources_only']).default('detailed')
@@ -108,8 +115,8 @@ export function createSonarMcpServer({
   server.registerTool(
     'sonar_research',
     {
-      title: 'Sonar Deep Research',
-      description: 'Run multi-source web research synthesis using Perplexity Sonar Deep Research via sap-aic-openai-proxy.',
+      title: 'Deep Web Research',
+      description: 'Run multi-source web research synthesis using Perplexity Sonar Deep Research or another deep-research model override.',
       inputSchema: z.object({
         query: z.string().min(1).describe('Complex topic or comparative question requiring deep multi-source synthesis.'),
         depth: z.enum(['standard', 'comprehensive']).default('standard')
@@ -143,8 +150,8 @@ export function createSonarMcpServer({
   server.registerTool(
     'sonar_fact_check',
     {
-      title: 'Sonar Fact Check',
-      description: 'Verify a factual or technical claim against live web sources using Perplexity Sonar via sap-aic-openai-proxy, returning a verdict and citations.',
+      title: 'Web Fact Check',
+      description: 'Verify a factual or technical claim against live web sources using Sonar or another realtime web-search model, returning a verdict and citations.',
       inputSchema: z.object({
         claim: z.string().min(1).describe('Statement or factual claim to verify.'),
         context: z.string().optional().describe('Optional disambiguating context (version, product, date, ecosystem).'),
@@ -168,6 +175,48 @@ export function createSonarMcpServer({
         return {
           content: [{ type: 'text', text: formatMarkdownResult(result) }],
           structuredContent,
+        };
+      } catch (error) {
+        return toolErrorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'sonar_list_models',
+    {
+      title: 'List Gateway Web Models',
+      description: 'List live models currently exposed by the configured proxy/gateway (`/v1/models`) so callers can pick any available realtime web-search model.',
+      inputSchema: z.object({}),
+      outputSchema: z.object({
+        base_url: z.string(),
+        defaults: z.object({
+          search: z.string(),
+          research: z.string(),
+          fact_check: z.string(),
+        }),
+        models: z.array(z.object({
+          id: z.string(),
+          owned_by: z.string().optional(),
+        })),
+      }),
+      annotations: { ...READ_ONLY_ANNOTATIONS, idempotentHint: true },
+    },
+    async (_args, extra) => {
+      try {
+        const models = await client.listModels({ signal: extra?.signal });
+        const defaults = {
+          search: config.searchModel,
+          research: config.researchModel,
+          fact_check: config.factCheckModel,
+        };
+        const lines = models.map((m) => `- \`${m.id}\`${m.owned_by ? ` (${m.owned_by})` : ''}`);
+        return {
+          content: [{
+            type: 'text',
+            text: `Gateway: ${config.baseUrl}\nDefaults: search=${defaults.search}, research=${defaults.research}, fact_check=${defaults.fact_check}\n\nAvailable models (${models.length}):\n${lines.join('\n')}`,
+          }],
+          structuredContent: { base_url: config.baseUrl, defaults, models },
         };
       } catch (error) {
         return toolErrorResult(error);

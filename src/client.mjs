@@ -1,5 +1,6 @@
 /**
- * OpenAI-compatible client targeting sap-aic-openai-proxy's Sonar deployments.
+ * OpenAI-compatible client targeting sap-aic-openai-proxy or any OpenAI-compatible
+ * web-grounded model gateway (Perplexity Sonar, OpenAI Search, OpenRouter :online, etc.).
  */
 
 import { extractSources, extractVerdict } from './citations.mjs';
@@ -38,7 +39,15 @@ function buildFilterDirective({ recency, includeDomains, excludeDomains }) {
 }
 
 /**
- * Construct chat completion messages for a Sonar search, deep research, or fact-check request.
+ * Heuristic check for standard OpenAI Chat Completions models that require explicit
+ * `web_search_options` (e.g. `gpt-*-search-preview` / `gpt-5-search*`).
+ */
+export function supportsWebSearchOptions(model) {
+  return /(?:search-preview|search-api)/i.test(String(model || ''));
+}
+
+/**
+ * Construct chat completion messages for a live web search, deep research, or fact-check request.
  */
 export function buildSonarMessages(mode, params) {
   const filterRules = buildFilterDirective({
@@ -53,7 +62,7 @@ export function buildSonarMessages(mode, params) {
       : 'Produce a structured, evidence-backed research summary highlighting key findings, trade-offs, and verified facts.';
     return {
       system: [
-        'You are a live web research assistant powered by Perplexity Sonar Deep Research.',
+        'You are a live web research assistant backed by realtime web search.',
         depthInstruction,
         'Cite every factual claim with inline numbered markers like [1], [2] and finish with a "## Sources" section listing each source as "- [n] Page Title — https://full-exact-url". Never invent or guess URLs.',
         ...filterRules,
@@ -66,7 +75,7 @@ export function buildSonarMessages(mode, params) {
     const contextBlock = params.context ? `\n\nContext / background:\n${params.context}` : '';
     return {
       system: [
-        'You are a live web fact-checker powered by Perplexity Sonar.',
+        'You are a live web fact-checker grounded in current web search results.',
         'Begin your response with an exact header line `Verdict: supported`, `Verdict: contradicted`, `Verdict: mixed`, or `Verdict: unverified`.',
         'Follow with concise evidence checking primary documentation or authoritative reporting, inline citations [1], [2], and a "## Sources" section listing "- [n] Page Title — https://full-exact-url". Never fabricate sources or facts.',
         ...filterRules,
@@ -75,9 +84,9 @@ export function buildSonarMessages(mode, params) {
     };
   }
 
-  // Default: sonar_search
+  // Default: web search (`sonar_search`)
   const focus = params.focus || 'detailed';
-  let styleInstruction = 'Provide a clear, up-to-date, well-structured answer grounded in live search results with inline citations [1], [2].';
+  let styleInstruction = 'Provide a clear, up-to-date, well-structured answer grounded in live web search results with inline citations [1], [2].';
   if (focus === 'concise') {
     styleInstruction = 'Provide a concise, high-signal answer (3–6 tight bullet points or 1–2 short paragraphs) with inline citations [1], [2].';
   } else if (focus === 'sources_only') {
@@ -86,7 +95,7 @@ export function buildSonarMessages(mode, params) {
 
   return {
     system: [
-      'You are a live web search engine powered by Perplexity Sonar Pro.',
+      'You are a live web search engine grounded in realtime web results.',
       styleInstruction,
       'Always finish with a "## Sources" section listing each referenced page as "- [n] Page Title — https://full-exact-url". Never fabricate URLs.',
       ...filterRules,
@@ -125,11 +134,16 @@ export function formatMarkdownResult({ heading, answer, sources, model, usage, v
   return sections.join('\n\n');
 }
 
+function resolveModel(overrideModel, fallbackModel) {
+  const trimmed = String(overrideModel ?? '').trim();
+  return trimmed || fallbackModel;
+}
+
 /**
- * Create a client backed by `sap-aic-openai-proxy` `/v1/chat/completions`.
+ * Create a client backed by an OpenAI-compatible `/v1/chat/completions` gateway.
  */
 export function createSonarClient(config, { fetchImpl = fetch } = {}) {
-  async function chatCompletion({ model, system, user, maxTokens, temperature, timeoutMs, signal }) {
+  function authHeaders() {
     const headers = {
       'content-type': 'application/json',
       accept: 'application/json',
@@ -137,7 +151,10 @@ export function createSonarClient(config, { fetchImpl = fetch } = {}) {
     if (config.apiKey) {
       headers.authorization = `Bearer ${config.apiKey}`;
     }
+    return headers;
+  }
 
+  async function chatCompletion({ model, system, user, maxTokens, temperature, searchContextSize, timeoutMs, signal }) {
     const body = {
       model,
       messages: [
@@ -147,6 +164,9 @@ export function createSonarClient(config, { fetchImpl = fetch } = {}) {
       stream: false,
       ...(maxTokens !== undefined ? { max_tokens: maxTokens } : {}),
       ...(temperature !== undefined ? { temperature } : {}),
+      ...(searchContextSize || supportsWebSearchOptions(model)
+        ? { web_search_options: { search_context_size: searchContextSize || 'medium' } }
+        : {}),
     };
 
     const timeoutSignal = AbortSignal.timeout(timeoutMs);
@@ -156,14 +176,14 @@ export function createSonarClient(config, { fetchImpl = fetch } = {}) {
     try {
       response = await fetchImpl(`${config.baseUrl}/v1/chat/completions`, {
         method: 'POST',
-        headers,
+        headers: authHeaders(),
         body: JSON.stringify(body),
         signal: combinedSignal,
       });
     } catch (error) {
       const reason = error?.name === 'TimeoutError'
         ? `Timed out after ${timeoutMs}ms waiting for ${model} at ${config.baseUrl}`
-        : `Failed to reach sap-aic-openai-proxy at ${config.baseUrl}: ${error?.message || error}`;
+        : `Failed to reach proxy/gateway at ${config.baseUrl}: ${error?.message || error}`;
       throw new Error(reason, { cause: error });
     }
 
@@ -202,14 +222,35 @@ export function createSonarClient(config, { fetchImpl = fetch } = {}) {
   }
 
   return {
+    async listModels(options = {}) {
+      const timeoutSignal = AbortSignal.timeout(Math.min(config.timeoutMs, 15_000));
+      const combinedSignal = options.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal;
+      const response = await fetchImpl(`${config.baseUrl}/v1/models`, {
+        method: 'GET',
+        headers: authHeaders(),
+        signal: combinedSignal,
+      });
+      if (!response.ok) {
+        const detail = await response.text().catch(() => '');
+        throw new Error(`Proxy HTTP ${response.status} listing models: ${detail.slice(0, 200)}`);
+      }
+      const data = await response.json();
+      const rows = Array.isArray(data?.data) ? data.data : [];
+      return rows.map((entry) => ({
+        id: String(entry?.id ?? ''),
+        owned_by: entry?.owned_by ? String(entry.owned_by) : undefined,
+      })).filter((entry) => entry.id);
+    },
+
     async search(params, options = {}) {
       const { system, user } = buildSonarMessages('search', params);
       return chatCompletion({
-        model: config.searchModel,
+        model: resolveModel(params.model, config.searchModel),
         system,
         user,
         maxTokens: params.max_tokens ?? config.defaultMaxTokens,
         temperature: params.temperature ?? 0.2,
+        searchContextSize: params.search_context_size,
         timeoutMs: config.timeoutMs,
         signal: options.signal,
       });
@@ -218,11 +259,12 @@ export function createSonarClient(config, { fetchImpl = fetch } = {}) {
     async research(params, options = {}) {
       const { system, user } = buildSonarMessages('research', params);
       return chatCompletion({
-        model: config.researchModel,
+        model: resolveModel(params.model, config.researchModel),
         system,
         user,
         maxTokens: params.max_tokens ?? config.researchMaxTokens,
         temperature: params.temperature ?? 0.2,
+        searchContextSize: params.search_context_size,
         timeoutMs: config.researchTimeoutMs,
         signal: options.signal,
       });
@@ -231,11 +273,12 @@ export function createSonarClient(config, { fetchImpl = fetch } = {}) {
     async factCheck(params, options = {}) {
       const { system, user } = buildSonarMessages('fact_check', params);
       const result = await chatCompletion({
-        model: config.factCheckModel,
+        model: resolveModel(params.model, config.factCheckModel),
         system,
         user,
         maxTokens: params.max_tokens ?? 1024,
         temperature: 0.1,
+        searchContextSize: params.search_context_size,
         timeoutMs: config.timeoutMs,
         signal: options.signal,
       });

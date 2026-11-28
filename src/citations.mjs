@@ -1,5 +1,6 @@
 /**
- * Citation and verdict extraction utilities for Sonar OpenAI-compatible responses.
+ * Citation and verdict extraction utilities across Perplexity, OpenAI/OpenRouter
+ * `url_citation` annotations, Gemini `groundingMetadata`, and inline/reference URLs.
  */
 
 const VALID_VERDICTS = new Set(['supported', 'contradicted', 'mixed', 'unverified']);
@@ -39,7 +40,10 @@ function addSource(map, urlCandidate, metadata = {}) {
 }
 
 function collectStructuredCitations(payload, map) {
-  const message = payload?.choices?.[0]?.message || {};
+  const choice = payload?.choices?.[0] || {};
+  const message = choice?.message || {};
+
+  // 1. Perplexity-style citations and search_results
   const citationLists = [payload?.citations, message?.citations, payload?.search_results, message?.search_results];
   for (const list of citationLists) {
     if (!Array.isArray(list)) continue;
@@ -47,20 +51,42 @@ function collectStructuredCitations(payload, map) {
       if (typeof entry === 'string') {
         addSource(map, entry);
       } else if (entry && typeof entry === 'object') {
-        addSource(map, entry.url || entry.link || entry.href, {
+        addSource(map, entry.url || entry.link || entry.href || entry.uri, {
           title: entry.title || entry.name,
-          snippet: entry.snippet,
+          snippet: entry.snippet || entry.content,
           date: entry.date || entry.published_at,
         });
       }
     }
   }
 
-  if (Array.isArray(message.annotations)) {
-    for (const ann of message.annotations) {
+  // 2. OpenAI Chat Completions & OpenRouter `url_citation` annotations
+  for (const anns of [message.annotations, choice.annotations, payload?.annotations]) {
+    if (!Array.isArray(anns)) continue;
+    for (const ann of anns) {
       const citation = ann?.url_citation || ann;
       if (citation?.url) {
-        addSource(map, citation.url, { title: citation.title });
+        addSource(map, citation.url, {
+          title: citation.title,
+          snippet: citation.content || citation.snippet,
+        });
+      }
+    }
+  }
+
+  // 3. Gemini-style `groundingMetadata.groundingChunks` (OpenAI-compat gateways)
+  const grounding = [
+    payload?.groundingMetadata,
+    choice?.groundingMetadata,
+    message?.groundingMetadata,
+    payload?.candidates?.[0]?.groundingMetadata,
+  ];
+  for (const gm of grounding) {
+    if (!Array.isArray(gm?.groundingChunks)) continue;
+    for (const chunk of gm.groundingChunks) {
+      const web = chunk?.web || chunk?.retrievedContext;
+      if (web?.uri) {
+        addSource(map, web.uri, { title: web.title });
       }
     }
   }
@@ -74,7 +100,7 @@ export function extractSources(payload, text = '') {
   collectStructuredCitations(payload, sources);
 
   const body = String(text || '');
-  // Reference-style definitions: [1]: https://example.com "Title" or [label]: https://example.com
+  // Reference-style definitions: [1]: https://example.com "Title"
   const refDefRegex = /^\s*\[[^\]]+\]:\s*(https?:\/\/\S+)(?:\s+["'(]([^"')]+)["')])?/gm;
   for (const match of body.matchAll(refDefRegex)) {
     addSource(sources, match[1], { title: match[2] });

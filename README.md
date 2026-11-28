@@ -1,28 +1,29 @@
 # sonar-web-search-mcp
 
-MCP (`Model Context Protocol`) stdio server for live web search, deep research, and fact-checking powered by Perplexity **Sonar Pro**, **Sonar Deep Research**, and **Sonar** through [sap-aic-openai-proxy](https://github.com/chirag127/sap-aic-openai-proxy).
+MCP (`Model Context Protocol`) stdio server for live web search, deep research, and fact-checking powered by Perplexity **Sonar Pro** or any realtime web-grounded OpenAI-compatible model (`sonar-deep-research`, `sonar`, `gpt-4o-search-preview`, `:online` gateway models, Gemini-grounded gateways) through [sap-aic-openai-proxy](https://github.com/chirag127/sap-aic-openai-proxy) or compatible gateways.
 
 ## Features
 
-- **`sonar_search`** (`sonar-pro`): Live web search with configurable `focus` (`detailed`, `concise`, `sources_only`), `recency` (`hour`, `day`, `week`, `month`, `year`), `include_domains`, `exclude_domains`, and deduplicated source citations.
-- **`sonar_research`** (`sonar-deep-research`): Multi-source research synthesis (`standard` or `comprehensive` depth) with inline citations and source list.
-- **`sonar_fact_check`** (`sonar`): Low-latency claim verification returning a normalized verdict (`supported`, `contradicted`, `mixed`, `unverified`) and supporting URLs.
-- **Structured & readable output:** Every tool returns both clean Markdown text (with `## Sources`) and `structuredContent` matching Zod `outputSchema`.
+- **`sonar_search`** (default `sonar-pro`): Live web search supporting any realtime `model` override, optional `search_context_size` (`low`, `medium`, `high`), `focus` (`detailed`, `concise`, `sources_only`), `recency`, `include_domains`, and `exclude_domains`.
+- **`sonar_research`** (default `sonar-deep-research`): Multi-source research synthesis (`standard` or `comprehensive` depth) with inline citations and deduplicated source URLs.
+- **`sonar_fact_check`** (default `sonar`): Claim verification returning a normalized verdict (`supported`, `contradicted`, `mixed`, `unverified`) and supporting citations.
+- **`sonar_list_models`**: Queries `/v1/models` on the configured proxy/gateway so callers can discover available web-capable models dynamically.
+- **Universal citation extraction:** Merges Perplexity `citations`/`search_results`, OpenAI/OpenRouter `url_citation` annotations (including `content` snippets), Gemini `groundingMetadata.groundingChunks`, Markdown links, reference footnotes, and bare URLs.
 - **Stdout hygiene:** JSON-RPC uses `stdout` exclusively; startup diagnostics are written to `stderr`.
 
 ## Configuration
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
-| `SAP_PROXY_BASE_URL` | `http://127.0.0.1:8787` | Base URL of `sap-aic-openai-proxy` (trailing `/` or `/v1` handled automatically) |
-| `SAP_PROXY_API_KEY` | _(unset)_ | Optional Bearer token if `PROXY_API_KEY` is enabled on the proxy |
-| `SONAR_SEARCH_MODEL` | `sonar-pro` | Model ID for `sonar_search` |
-| `SONAR_RESEARCH_MODEL` | `sonar-deep-research` | Model ID for `sonar_research` |
-| `SONAR_FACT_CHECK_MODEL` | `sonar` | Model ID for `sonar_fact_check` |
-| `SONAR_TIMEOUT_MS` | `90000` | Request timeout for `sonar_search` and `sonar_fact_check` |
-| `SONAR_RESEARCH_TIMEOUT_MS` | `180000` | Request timeout for `sonar_research` |
-| `SONAR_MAX_TOKENS` | `2048` | Default `max_tokens` for `sonar_search` |
-| `SONAR_RESEARCH_MAX_TOKENS` | `4096` | Default `max_tokens` for `sonar_research` |
+| `WEB_SEARCH_BASE_URL` / `SAP_PROXY_BASE_URL` | `http://127.0.0.1:8787` | Base URL of `sap-aic-openai-proxy` or OpenAI-compatible gateway |
+| `WEB_SEARCH_API_KEY` / `SAP_PROXY_API_KEY` | _(unset)_ | Optional Bearer token if gateway auth is required |
+| `WEB_SEARCH_MODEL` / `SONAR_SEARCH_MODEL` | `sonar-pro` | Default model ID for `sonar_search` |
+| `WEB_SEARCH_RESEARCH_MODEL` / `SONAR_RESEARCH_MODEL` | `sonar-deep-research` | Default model ID for `sonar_research` |
+| `WEB_SEARCH_FAST_MODEL` / `SONAR_FACT_CHECK_MODEL` | `sonar` | Default model ID for `sonar_fact_check` |
+| `WEB_SEARCH_TIMEOUT_MS` / `SONAR_TIMEOUT_MS` | `90000` | Request timeout for `sonar_search` and `sonar_fact_check` |
+| `WEB_SEARCH_RESEARCH_TIMEOUT_MS` / `SONAR_RESEARCH_TIMEOUT_MS` | `180000` | Request timeout for `sonar_research` |
+| `WEB_SEARCH_MAX_TOKENS` / `SONAR_MAX_TOKENS` | `2048` | Default `max_tokens` for `sonar_search` |
+| `WEB_SEARCH_RESEARCH_MAX_TOKENS` / `SONAR_RESEARCH_MAX_TOKENS` | `4096` | Default `max_tokens` for `sonar_research` |
 
 ## Usage
 
