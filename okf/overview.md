@@ -1,39 +1,57 @@
 ---
 type: "mcp-server"
 title: "Sonar Web Search MCP"
-description: "Node.js ESM stdio MCP server exposing sonar_search, sonar_research, sonar_fact_check, and sonar_list_models across Sonar Pro and any realtime web-grounded OpenAI-compatible model."
+description: "Node.js ESM stdio MCP server exposing only sonar_search and bounded sonar_research using sonar-pro exclusively."
 tags:
   - "mcp"
   - "web-search"
   - "sonar-pro"
-  - "sonar-deep-research"
   - "sap-aic-openai-proxy"
   - "openai-compatible"
 status: "stable"
 generated:
-  by: "antigravity/1.0"
-  at: "2026-11-28T14:42:00Z"
+  by: "claude-code/gpt-6-astra"
+  at: "2026-11-29T00:00:00Z"
 sources:
   - id: "readme"
     resource: "../README.md"
-  - id: "agents"
-    resource: "../AGENTS.md"
-  - id: "package-json"
-    resource: "../package.json"
+    title: "Repository README"
+  - id: "server"
+    resource: "../src/server.mjs"
+    title: "MCP tool definitions"
+  - id: "client"
+    resource: "../src/client.mjs"
+    title: "Bounded research client"
+  - id: "citations"
+    resource: "../src/citations.mjs"
+    title: "Citation extraction"
+  - id: "tests"
+    resource: "../test/citation-indexes.test.mjs"
+    title: "Citation index regression tests"
+  - id: "claude-mcp"
+    resource: "https://code.claude.com/docs/en/mcp"
+    title: "Official Claude Code MCP configuration"
 ---
 
 # Sonar Web Search MCP
 
-`sonar-web-search-mcp` is a Node.js (`>=20`, ESM) Model Context Protocol stdio server targeting the local [sap-aic-openai-proxy](../../sap-aic-openai-proxy/README.md) or any OpenAI-compatible gateway exposing realtime web-grounded models.
+This stdio server exposes only `sonar_search` and `sonar_research`, routed exclusively to `sonar-pro` through an OpenAI-compatible gateway. Other-model MCP overrides are rejected; direct client overrides cannot change routing.[^server][^client]
 
-## Exposed MCP Tools (`src/server.mjs`)
+## Research bounds
 
-- **`sonar_search`** (default `sonar-pro`, per-call `model` override): Live web search with `focus`, optional `search_context_size`, `recency`, `include_domains`, and `exclude_domains`.
-- **`sonar_research`** (default `sonar-deep-research`, per-call `model` override): Multi-source synthesis (`standard` or `comprehensive` depth).
-- **`sonar_fact_check`** (default `sonar`, per-call `model` override): Claim verification returning a normalized `verdict` (`supported`, `contradicted`, `mixed`, `unverified`) and citations.
-- **`sonar_list_models`**: Inspects `/v1/models` on the configured gateway to surface available realtime web models.
+Standard research makes two evidence requests and one synthesis request; comprehensive research makes four evidence requests and one synthesis request. There are no retries or alternative-model fallbacks. A whole-operation timeout and cancellation stop research. Non-cancellation failures produce partial results if evidence remains; total evidence failure is an error. Usage sums successful responses, and token caps apply per request.[^client]
 
-## Citation Extraction & Verification
+## Citations
 
-- **`src/citations.mjs`** merges Perplexity `citations`/`search_results`, OpenAI/OpenRouter `url_citation` annotations (including snippet `content`), Gemini `groundingMetadata.groundingChunks`, Markdown links, reference definitions, and bare URLs.
-- **Tests:** `npm test` (`node --test test/*.test.mjs`) verifies generic and Sonar config normalization, multi-provider citation extraction, all four MCP tools over loopback HTTP mocks, and live stdio transport without writing to `stdout`.
+Structured sources use provider metadata only, not generated prose URLs. Explicit citation arrays preserve duplicate URL slots and gaps from invalid URLs so later numbered markers do not shift. Each research step retains response-local numbering. Provider-reported metadata is not independently verified retrieval.[^citations][^client][^tests]
+
+## Registration
+
+Claude Code supports local-scope stdio registration through `claude mcp add --scope local --transport stdio`; `claude mcp get` inspects the named server. Registration and a successful stdio connection do not prove upstream inference works.[^claude-mcp]
+
+[^readme]: Repository README.
+[^server]: MCP tool definitions.
+[^client]: Client request routing and research orchestration.
+[^citations]: Citation extraction implementation.
+[^tests]: Offline citation regression tests.
+[^claude-mcp]: Official Claude Code MCP documentation.

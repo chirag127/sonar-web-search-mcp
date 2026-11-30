@@ -1,6 +1,7 @@
 ---
-okf_version: "0.2"
-description: "MCP stdio web search server powered by Perplexity Sonar Pro, Sonar Deep Research, and Sonar via sap-aic-openai-proxy."
+okf_version: "0.3"
+title: "Sonar Web Search MCP"
+description: "MCP stdio server exposing only sonar_search and bounded sonar_research using sonar-pro exclusively."
 ---
 
 # sonar-web-search-mcp Knowledge Base

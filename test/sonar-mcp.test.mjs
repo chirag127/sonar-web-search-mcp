@@ -36,9 +36,9 @@ test('loadConfig reads generic WEB_SEARCH_* and SONAR_* aliases with defaults', 
   });
   assert.equal(genericCfg.baseUrl, 'https://openrouter.ai/api');
   assert.equal(genericCfg.apiKey, 'or-key');
-  assert.equal(genericCfg.searchModel, 'openai/gpt-4o:online');
-  assert.equal(genericCfg.researchModel, 'perplexity/sonar-deep-research');
-  assert.equal(genericCfg.factCheckModel, 'gpt-4o-search-preview');
+  assert.equal(genericCfg.searchModel, 'sonar-pro');
+  assert.equal(genericCfg.researchModel, 'sonar-pro');
+  assert.equal(genericCfg.factCheckModel, 'sonar-pro');
   assert.equal(genericCfg.timeoutMs, 60000);
 
   const sonarCfg = loadConfig({
@@ -49,9 +49,9 @@ test('loadConfig reads generic WEB_SEARCH_* and SONAR_* aliases with defaults', 
   });
   assert.equal(sonarCfg.baseUrl, 'http://127.0.0.1:9999');
   assert.equal(sonarCfg.apiKey, 'secret-token');
-  assert.equal(sonarCfg.searchModel, 'sonar-pro-custom');
+  assert.equal(sonarCfg.searchModel, 'sonar-pro');
   assert.equal(sonarCfg.researchModel, 'sonar-pro');
-  assert.equal(sonarCfg.factCheckModel, 'sonar');
+  assert.equal(sonarCfg.factCheckModel, 'sonar-pro');
   assert.equal(sonarCfg.timeoutMs, 45000);
 });
 
@@ -155,6 +155,7 @@ test('MCP server executes all tools, model overrides, web_search_options, and mo
         id: 'chatcmpl-test',
         object: 'chat.completion',
         model: parsed.model,
+        citations: ['https://example.com/a'],
         choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
         usage: { prompt_tokens: 42, completion_tokens: 25, total_tokens: 67 },
       }));
@@ -181,6 +182,15 @@ test('MCP server executes all tools, model overrides, web_search_options, and mo
       'sonar_search',
     ]);
 
+    const prompts = await mcpClient.listPrompts();
+    assert.deepEqual(prompts.prompts.map((p) => p.name), ['deep_research']);
+    const promptRes = await mcpClient.getPrompt({
+      name: 'deep_research',
+      arguments: { topic: 'MCP streaming transports', context: 'Node.js 22' },
+    });
+    assert.match(promptRes.messages[0].content.text, /sonar_research/);
+    assert.match(promptRes.messages[0].content.text, /MCP streaming transports/);
+
     const searchRes = await mcpClient.callTool({
       name: 'sonar_search',
       arguments: { query: 'test query', focus: 'concise', include_domains: ['example.com'] },
@@ -197,8 +207,9 @@ test('MCP server executes all tools, model overrides, web_search_options, and mo
         search_context_size: 'high',
       },
     });
-    assert.equal(customModelRes.structuredContent.model, 'gpt-4o-search-preview');
-    assert.equal(customModelRes.structuredContent.sources[0].url, 'https://platform.openai.com/');
+    assert.equal(customModelRes.isError, true);
+    const contextRes = await mcpClient.callTool({ name: 'sonar_search', arguments: { query: 'context', search_context_size: 'high' } });
+    assert.equal(contextRes.isError, undefined);
 
     const researchRes = await mcpClient.callTool({
       name: 'sonar_research',
@@ -207,7 +218,7 @@ test('MCP server executes all tools, model overrides, web_search_options, and mo
     assert.equal(researchRes.structuredContent.model, 'sonar-pro');
     assert.equal(researchRes.structuredContent.sources.length, 1);
 
-    assert.equal(requests.length, 3);
+    assert.equal(requests.length, 7);
     assert.equal(requests[0].auth, 'Bearer test-key');
     assert.equal(requests[0].body.web_search_options, undefined);
     assert.deepEqual(requests[1].body.web_search_options, { search_context_size: 'high' });

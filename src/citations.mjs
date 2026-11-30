@@ -120,6 +120,26 @@ export function extractSources(payload, text = '') {
     addSource(sources, match[0]);
   }
 
+  // Provider citation positions are the identifiers used in answer markers.
+  // Keep duplicate slots and gaps from invalid entries; compacting either would
+  // silently associate later [n] markers with the wrong URL.
+  const message = payload?.choices?.[0]?.message;
+  const citations = Array.isArray(payload?.citations) ? payload.citations : message?.citations;
+  if (Array.isArray(citations) && citations.length) {
+    const indexed = [];
+    const represented = new Set();
+    for (const [position, entry] of citations.entries()) {
+      const url = cleanUrl(typeof entry === 'string' ? entry : entry?.url || entry?.link || entry?.href || entry?.uri);
+      if (!url) continue;
+      represented.add(url);
+      indexed.push({ index: position + 1, ...sources.get(url) });
+    }
+    let nextIndex = citations.length + 1;
+    for (const entry of sources.values()) {
+      if (!represented.has(entry.url)) indexed.push({ index: nextIndex++, ...entry });
+    }
+    return indexed;
+  }
   return [...sources.values()].map((entry, idx) => ({ index: idx + 1, ...entry }));
 }
 

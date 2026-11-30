@@ -111,15 +111,19 @@ export function createSonarMcpServer({
   server.registerTool(
     'sonar_research',
     {
-      title: 'Deep Web Research',
-      description: 'Run bounded multi-step research using only sonar-pro: 2 evidence calls for standard or 4 for comprehensive, then one synthesis call. Partial failures are reported.',
+      title: 'Deep Web Research (Sonar Pro)',
+      description: 'Run bounded parallel multi-step deep research using only sonar-pro: 2 parallel evidence calls for standard or 4 for comprehensive (or up to 4 custom sub_questions), then one synthesis call. Partial failures are reported.',
       inputSchema: z.object({
         query: z.string().min(1).describe('Complex topic or comparative question requiring deep multi-source synthesis.'),
         depth: z.enum(['standard', 'comprehensive']).default('standard')
-          .describe('Research depth: standard report or exhaustive comparative synthesis.'),
+          .describe('Research depth: standard report (2 evidence angles + synthesis) or exhaustive comparative synthesis (4 evidence angles + synthesis).'),
+        sub_questions: z.array(z.string().min(1)).min(1).max(4).optional()
+          .describe('Optional custom research sub-questions/angles (1-4) to investigate in parallel before synthesis.'),
+        context: z.string().min(1).optional()
+          .describe('Optional background, constraints, or target stack context to guide the research.'),
         ...FilterFields,
         max_tokens: z.number().int().min(256).max(16384).optional()
-          .describe('Optional completion token cap.'),
+          .describe('Optional completion token cap per request (max 16384).'),
       }),
       outputSchema: SearchOutputSchema.extend({
         partial: z.boolean(),
@@ -148,6 +152,35 @@ export function createSonarMcpServer({
         return toolErrorResult(error);
       }
     },
+  );
+
+  server.registerPrompt(
+    'deep_research',
+    {
+      title: 'Sonar Pro Deep Research',
+      description: 'Instruct the assistant to run comprehensive multi-angle deep research directly via sonar_research (sonar-pro).',
+      argsSchema: {
+        topic: z.string().min(1).describe('Research topic or question.'),
+        context: z.string().optional().describe('Optional constraints, stack, or focus areas.'),
+      },
+    },
+    ({ topic, context }) => ({
+      messages: [
+        {
+          role: 'user',
+          content: {
+            type: 'text',
+            text: [
+              `Conduct comprehensive deep research on: ${topic}`,
+              context ? `Context & constraints: ${context}` : '',
+              'Use the `sonar_research` MCP tool with `depth: "comprehensive"` (and `sub_questions` if helpful to cover distinct angles).',
+              'If any claim needs extra verification, follow up with targeted `sonar_search` calls.',
+              'Synthesize primary sources, numbers, trade-offs, caveats, and exact URLs without inventing citations.',
+            ].filter(Boolean).join('\n\n'),
+          },
+        },
+      ],
+    }),
   );
 
   return server;
