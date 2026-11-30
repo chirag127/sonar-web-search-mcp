@@ -50,7 +50,7 @@ test('loadConfig reads generic WEB_SEARCH_* and SONAR_* aliases with defaults', 
   assert.equal(sonarCfg.baseUrl, 'http://127.0.0.1:9999');
   assert.equal(sonarCfg.apiKey, 'secret-token');
   assert.equal(sonarCfg.searchModel, 'sonar-pro-custom');
-  assert.equal(sonarCfg.researchModel, 'sonar-deep-research');
+  assert.equal(sonarCfg.researchModel, 'sonar-pro');
   assert.equal(sonarCfg.factCheckModel, 'sonar');
   assert.equal(sonarCfg.timeoutMs, 45000);
 });
@@ -177,15 +177,9 @@ test('MCP server executes all tools, model overrides, web_search_options, and mo
 
     const listed = await mcpClient.listTools();
     assert.deepEqual(listed.tools.map((t) => t.name).sort(), [
-      'sonar_fact_check',
-      'sonar_list_models',
       'sonar_research',
       'sonar_search',
     ]);
-
-    const modelsRes = await mcpClient.callTool({ name: 'sonar_list_models', arguments: {} });
-    assert.equal(modelsRes.structuredContent.models.length, 3);
-    assert.equal(modelsRes.structuredContent.models[2].id, 'gpt-4o-search-preview');
 
     const searchRes = await mcpClient.callTool({
       name: 'sonar_search',
@@ -210,18 +204,10 @@ test('MCP server executes all tools, model overrides, web_search_options, and mo
       name: 'sonar_research',
       arguments: { query: 'compare specs', depth: 'comprehensive' },
     });
-    assert.equal(researchRes.structuredContent.model, 'sonar-deep-research');
-    assert.equal(researchRes.structuredContent.sources.length, 2);
+    assert.equal(researchRes.structuredContent.model, 'sonar-pro');
+    assert.equal(researchRes.structuredContent.sources.length, 1);
 
-    const checkRes = await mcpClient.callTool({
-      name: 'sonar_fact_check',
-      arguments: { claim: 'MCP uses JSON-RPC 2.0' },
-    });
-    assert.equal(checkRes.structuredContent.model, 'sonar');
-    assert.equal(checkRes.structuredContent.verdict, 'supported');
-    assert.equal(checkRes.structuredContent.sources[0].url, 'https://docs.example.org/');
-
-    assert.equal(requests.length, 4);
+    assert.equal(requests.length, 3);
     assert.equal(requests[0].auth, 'Bearer test-key');
     assert.equal(requests[0].body.web_search_options, undefined);
     assert.deepEqual(requests[1].body.web_search_options, { search_context_size: 'high' });
@@ -249,7 +235,7 @@ test('stdio binary serves tools cleanly without polluting stdout', async () => {
   try {
     await client.connect(transport);
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 4);
+    assert.equal(tools.length, 2);
   } finally {
     await client.close();
   }
