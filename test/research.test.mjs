@@ -66,3 +66,40 @@ test('custom sub_questions, context, and comprehensive search_context_size', asy
   assert.match(requests[1].messages[1].content, /auth and session handling/);
   assert.equal(result.steps.length, 2);
 });
+
+test('batch urls fetch in parallel and run single-call synthesis in fast/urls mode', async () => {
+  const proxyCalls = [];
+  const fetchedUrls = [];
+  const client = createSonarClient(loadConfig({}), {
+    fetchImpl: async (url, options = {}) => {
+      if (String(url).startsWith('https://')) {
+        fetchedUrls.push(String(url));
+        if (String(url).includes('fail')) return new Response('not found', { status: 404 });
+        return new Response('<html><head><title>Obsidian Git</title></head><body><script>bad()</script><p>Free OAuth sync guide</p></body></html>', {
+          status: 200,
+          headers: { 'content-type': 'text/html' },
+        });
+      }
+      proxyCalls.push(JSON.parse(options.body));
+      return Response.json({
+        model: 'sonar-pro',
+        citations: ['https://example.com/search'],
+        choices: [{ message: { content: 'Combined synthesis [1].' } }],
+        usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+      });
+    },
+  });
+
+  const result = await client.research({
+    query: 'Compare Obsidian Git plugins',
+    urls: ['https://docs.example.com/a', 'https://docs.example.com/fail'],
+  });
+  assert.equal(fetchedUrls.length, 2);
+  assert.equal(proxyCalls.length, 1);
+  assert.match(proxyCalls[0].messages[1].content, /Free OAuth sync guide/);
+  assert.doesNotMatch(proxyCalls[0].messages[1].content, /bad\(\)/);
+  assert.equal(result.steps.length, 1);
+  assert.equal(result.partial, true);
+  assert.match(result.failures[0], /HTTP 404/);
+  assert.ok(result.sources.some((s) => s.url === 'https://docs.example.com/a' && s.title === 'Obsidian Git'));
+});
