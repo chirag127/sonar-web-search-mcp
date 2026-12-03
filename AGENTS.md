@@ -8,5 +8,3 @@
 - Run `npm test` for offline unit tests and in-memory/stdio MCP integration checks. Live proxy/upstream calls require explicit user approval.
 
 ## OKF
-
-Repository-local knowledge bundle: [okf/index.md](okf/index.md).
