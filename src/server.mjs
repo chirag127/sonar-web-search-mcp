@@ -41,8 +41,8 @@ const FilterFields = {
     .describe('Optional allowlist of domains to prioritize or restrict search to (e.g. ["nodejs.org", "github.com"]).'),
   exclude_domains: z.array(z.string().min(1)).max(20).optional()
     .describe('Optional denylist of domains to exclude from results and citations.'),
-  urls: z.array(z.string().url()).max(12).optional()
-    .describe('Optional batch of up to 12 http/https URLs to fetch in parallel inside this single call and include as grounded context (replaces multiple separate page-fetch calls).'),
+  urls: z.array(z.string().url()).max(24).optional()
+    .describe('Optional batch of up to 24 http/https URLs to fetch in parallel inside this single call and include as grounded context (replaces multiple separate page-fetch calls).'),
 };
 
 const READ_ONLY_ANNOTATIONS = {
@@ -114,13 +114,13 @@ export function createSonarMcpServer({
     'sonar_research',
     {
       title: 'Deep Web Research (Sonar Pro)',
-      description: 'Run bounded parallel multi-step deep research using only sonar-pro: 2 parallel evidence calls for standard or 4 for comprehensive (or up to 4 custom sub_questions), then one synthesis call. Partial failures are reported.',
+      description: 'Run bounded parallel multi-step deep research using only sonar-pro: 2 parallel evidence calls for standard, 4 for comprehensive, 1 for fast/urls, or up to 12 custom sub_questions in parallel, then one synthesis call. Partial failures are reported.',
       inputSchema: z.object({
         query: z.string().min(1).describe('Complex topic or comparative question requiring deep multi-source synthesis.'),
         depth: z.enum(['fast', 'standard', 'comprehensive']).default('standard')
           .describe('Research depth: fast (1 single sonar-pro call, ideal with urls), standard (2 evidence angles + synthesis), or comprehensive (4 angles + synthesis).'),
-        sub_questions: z.array(z.string().min(1)).min(1).max(4).optional()
-          .describe('Optional custom research sub-questions/angles (1-4) to investigate in parallel before synthesis.'),
+        sub_questions: z.array(z.string().min(1)).min(1).max(12).optional()
+          .describe('Optional custom research sub-questions/angles (1-12) to investigate in parallel with sonar-pro before synthesis.'),
         context: z.string().min(1).optional()
           .describe('Optional background, constraints, or target stack context to guide the research.'),
         ...FilterFields,

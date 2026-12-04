@@ -261,7 +261,7 @@ export function createSonarClient(config, { fetchImpl = fetch } = {}) {
 
   async function fetchUrlBatch(rawUrls, { signal, timeoutMs = 8_000, maxCharsPerUrl = 6_000 } = {}) {
     if (!Array.isArray(rawUrls) || !rawUrls.length) return { pages: [], failures: [] };
-    const urls = [...new Set(rawUrls.map((u) => String(u || '').trim()).filter((u) => /^https?:\/\//i.test(u)))].slice(0, 12);
+    const urls = [...new Set(rawUrls.map((u) => String(u || '').trim()).filter((u) => /^https?:\/\//i.test(u)))].slice(0, 24);
     if (!urls.length) return { pages: [], failures: [] };
     const settled = await Promise.allSettled(
       urls.map(async (url) => {
@@ -329,7 +329,7 @@ export function createSonarClient(config, { fetchImpl = fetch } = {}) {
 
     async research(params, options = {}) {
       const customAngles = Array.isArray(params.sub_questions)
-        ? params.sub_questions.map((q) => String(q || '').trim()).filter(Boolean).slice(0, 4)
+        ? params.sub_questions.map((q) => String(q || '').trim()).filter(Boolean).slice(0, 12)
         : [];
       const searchContextSize = params.search_context_size ?? (params.depth === 'comprehensive' ? 'high' : undefined);
       const signal = AbortSignal.any([

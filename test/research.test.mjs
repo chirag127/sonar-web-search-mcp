@@ -103,3 +103,15 @@ test('batch urls fetch in parallel and run single-call synthesis in fast/urls mo
   assert.match(result.failures[0], /HTTP 404/);
   assert.ok(result.sources.some((s) => s.url === 'https://docs.example.com/a' && s.title === 'Obsidian Git'));
 });
+
+test('research supports more than 4 parallel sub_questions (up to 12) on sonar-pro', async () => {
+  const { client, requests } = fixture();
+  const subQuestions = ['q1', 'q2', 'q3', 'q4', 'q5', 'q6'];
+  const result = await client.research({
+    query: 'Multi-angle check',
+    sub_questions: subQuestions,
+  });
+  assert.equal(requests.length, 7);
+  assert.ok(requests.every((r) => r.model === 'sonar-pro'));
+  assert.equal(result.steps.length, 6);
+});
