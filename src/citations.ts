@@ -1,11 +1,23 @@
-/**
- * Citation and verdict extraction utilities across Perplexity, OpenAI/OpenRouter
- * `url_citation` annotations, Gemini `groundingMetadata`, and inline/reference URLs.
- */
+export interface SourceItem {
+  index: number;
+  url: string;
+  title?: string;
+  snippet?: string;
+  date?: string;
+}
 
-const VALID_VERDICTS = new Set(['supported', 'contradicted', 'mixed', 'unverified']);
+interface InternalSource {
+  url: string;
+  title?: string;
+  snippet?: string;
+  date?: string;
+}
 
-function cleanUrl(rawUrl) {
+export type Verdict = 'supported' | 'contradicted' | 'mixed' | 'unverified';
+
+const VALID_VERDICTS = new Set<Verdict>(['supported', 'contradicted', 'mixed', 'unverified']);
+
+function cleanUrl(rawUrl: unknown): string {
   if (typeof rawUrl !== 'string') return '';
   let url = rawUrl.trim();
   while (/[).,;!?\]'">]$/.test(url)) {
@@ -21,7 +33,7 @@ function cleanUrl(rawUrl) {
   }
 }
 
-function addSource(map, urlCandidate, metadata = {}) {
+function addSource(map: Map<string, InternalSource>, urlCandidate: unknown, metadata: Partial<InternalSource> = {}): void {
   const url = cleanUrl(urlCandidate);
   if (!url) return;
   const existing = map.get(url);
@@ -39,11 +51,10 @@ function addSource(map, urlCandidate, metadata = {}) {
   if (!existing.date && metadata.date) existing.date = String(metadata.date).trim();
 }
 
-function collectStructuredCitations(payload, map) {
+function collectStructuredCitations(payload: any, map: Map<string, InternalSource>): void {
   const choice = payload?.choices?.[0] || {};
   const message = choice?.message || {};
 
-  // 1. Perplexity-style citations and search_results
   const citationLists = [payload?.citations, message?.citations, payload?.search_results, message?.search_results];
   for (const list of citationLists) {
     if (!Array.isArray(list)) continue;
@@ -60,7 +71,6 @@ function collectStructuredCitations(payload, map) {
     }
   }
 
-  // 2. OpenAI Chat Completions & OpenRouter `url_citation` annotations
   for (const anns of [message.annotations, choice.annotations, payload?.annotations]) {
     if (!Array.isArray(anns)) continue;
     for (const ann of anns) {
@@ -74,7 +84,6 @@ function collectStructuredCitations(payload, map) {
     }
   }
 
-  // 3. Gemini-style `groundingMetadata.groundingChunks` (OpenAI-compat gateways)
   const grounding = [
     payload?.groundingMetadata,
     choice?.groundingMetadata,
@@ -92,21 +101,16 @@ function collectStructuredCitations(payload, map) {
   }
 }
 
-/**
- * Extract, deduplicate, and order cited HTTP(S) sources from a completion payload and its text.
- */
-export function extractSources(payload, text = '') {
-  const sources = new Map();
+export function extractSources(payload: any, text = ''): SourceItem[] {
+  const sources = new Map<string, InternalSource>();
   collectStructuredCitations(payload, sources);
 
   const body = String(text || '');
-  // Reference-style definitions: [1]: https://example.com "Title"
   const refDefRegex = /^\s*\[[^\]]+\]:\s*(https?:\/\/\S+)(?:\s+["'(]([^"')]+)["')])?/gm;
   for (const match of body.matchAll(refDefRegex)) {
     addSource(sources, match[1], { title: match[2] });
   }
 
-  // Inline Markdown links: [title](https://example.com)
   const mdLinkRegex = /\[([^\]\r\n]{1,200})\]\((https?:\/\/[^\s)]+)\)/g;
   for (const match of body.matchAll(mdLinkRegex)) {
     const label = match[1].trim();
@@ -114,25 +118,22 @@ export function extractSources(payload, text = '') {
     addSource(sources, match[2], looksNumericOnly ? {} : { title: label });
   }
 
-  // Bare URLs remaining in prose or footnotes
   const bareUrlRegex = /https?:\/\/[^\s<>()[\]"'`]+/g;
   for (const match of body.matchAll(bareUrlRegex)) {
     addSource(sources, match[0]);
   }
 
-  // Provider citation positions are the identifiers used in answer markers.
-  // Keep duplicate slots and gaps from invalid entries; compacting either would
-  // silently associate later [n] markers with the wrong URL.
   const message = payload?.choices?.[0]?.message;
   const citations = Array.isArray(payload?.citations) ? payload.citations : message?.citations;
   if (Array.isArray(citations) && citations.length) {
-    const indexed = [];
-    const represented = new Set();
+    const indexed: SourceItem[] = [];
+    const represented = new Set<string>();
     for (const [position, entry] of citations.entries()) {
       const url = cleanUrl(typeof entry === 'string' ? entry : entry?.url || entry?.link || entry?.href || entry?.uri);
       if (!url) continue;
       represented.add(url);
-      indexed.push({ index: position + 1, ...sources.get(url) });
+      const found = sources.get(url);
+      if (found) indexed.push({ index: position + 1, ...found });
     }
     let nextIndex = citations.length + 1;
     for (const entry of sources.values()) {
@@ -143,16 +144,13 @@ export function extractSources(payload, text = '') {
   return [...sources.values()].map((entry, idx) => ({ index: idx + 1, ...entry }));
 }
 
-/**
- * Normalize a fact-check verdict token returned in model text.
- */
-export function extractVerdict(text) {
+export function extractVerdict(text: string): Verdict {
   const match = String(text || '').match(
     /(?:^|\n)\s*(?:\*\*|__)?verdict\s*[:\-]\s*(?:\*\*|__)?\s*([a-z_-]+)|(?:^|\n)\s*(?:\*\*|__)verdict(?:\*\*|__)\s*[:\-]\s*(?:\*\*|__)?([a-z_-]+)/i,
   );
   const raw = match?.[1] || match?.[2];
   if (raw) {
-    const candidate = raw.toLowerCase();
+    const candidate = raw.toLowerCase() as Verdict;
     if (VALID_VERDICTS.has(candidate)) return candidate;
   }
   return 'unverified';

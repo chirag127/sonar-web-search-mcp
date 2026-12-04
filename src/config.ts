@@ -1,7 +1,3 @@
-/**
- * Environment-driven runtime configuration for the generalized Realtime Web Search MCP server.
- */
-
 export const DEFAULT_PROXY_BASE_URL = 'http://127.0.0.1:8787';
 export const DEFAULT_SEARCH_MODEL = 'sonar-pro';
 export const DEFAULT_RESEARCH_MODEL = 'sonar-pro';
@@ -11,28 +7,32 @@ export const DEFAULT_RESEARCH_TIMEOUT_MS = 180_000;
 export const DEFAULT_MAX_TOKENS = 2048;
 export const DEFAULT_RESEARCH_MAX_TOKENS = 4096;
 
-/**
- * Strip trailing slashes and an optional trailing `/v1` segment so callers
- * can set either `http://127.0.0.1:8787` or `http://127.0.0.1:8787/v1`.
- */
-export function normalizeProxyBaseUrl(rawUrl) {
+export interface SonarConfig {
+  baseUrl: string;
+  apiKey: string;
+  searchModel: string;
+  researchModel: string;
+  factCheckModel: string;
+  timeoutMs: number;
+  researchTimeoutMs: number;
+  defaultMaxTokens: number;
+  researchMaxTokens: number;
+}
+
+export function normalizeProxyBaseUrl(rawUrl?: string): string {
   const input = String(rawUrl || DEFAULT_PROXY_BASE_URL).trim();
   if (!input) return DEFAULT_PROXY_BASE_URL;
   const withoutTrailingSlash = input.replace(/\/+$/, '');
   return withoutTrailingSlash.replace(/\/v1$/i, '') || DEFAULT_PROXY_BASE_URL;
 }
 
-function parsePositiveInt(value, fallback) {
+function parsePositiveInt(value: string | undefined | null, fallback: number): number {
   if (value === undefined || value === null || value === '') return fallback;
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-/**
- * Resolve runtime configuration from process environment or overrides.
- * Supports both `WEB_SEARCH_*` generic variables and `SAP_PROXY_*` / `SONAR_*` aliases.
- */
-export function loadConfig(env = process.env) {
+export function loadConfig(env: Record<string, string | undefined> = process.env): SonarConfig {
   return {
     baseUrl: normalizeProxyBaseUrl(
       env.WEB_SEARCH_BASE_URL || env.SAP_PROXY_BASE_URL || env.OPENAI_BASE_URL || DEFAULT_PROXY_BASE_URL,

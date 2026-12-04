@@ -1,13 +1,7 @@
-/**
- * MCP server definition registering web-search tools (`sonar_search`,
- * `sonar_research`) for any realtime web-grounded model behind
- * sap-aic-openai-proxy or another OpenAI-compatible gateway.
- */
-
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { createSonarClient, formatMarkdownResult } from './client.mjs';
-import { loadConfig } from './config.mjs';
+import { createSonarClient, formatMarkdownResult, type SonarClient } from './client.js';
+import { loadConfig, type SonarConfig } from './config.js';
 
 const SourceSchema = z.object({
   index: z.number().int().positive(),
@@ -50,24 +44,25 @@ const READ_ONLY_ANNOTATIONS = {
   destructiveHint: false,
   idempotentHint: false,
   openWorldHint: true,
-};
+} as const;
 
-function toolErrorResult(error) {
+function toolErrorResult(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
   return {
     isError: true,
-    content: [{ type: 'text', text: error?.message || String(error) }],
+    content: [{ type: 'text' as const, text: message }],
   };
 }
 
-/**
- * Construct an initialized `McpServer` wired to `sap-aic-openai-proxy` or any
- * OpenAI-compatible web-search gateway.
- */
 export function createSonarMcpServer({
   config = loadConfig(),
   client = createSonarClient(config),
   version = '1.0.0',
-} = {}) {
+}: {
+  config?: SonarConfig;
+  client?: SonarClient;
+  version?: string;
+} = {}): McpServer {
   const server = new McpServer({
     name: 'sonar-web-search-mcp',
     version,
@@ -101,7 +96,7 @@ export function createSonarMcpServer({
           ...(result.usage ? { usage: result.usage } : {}),
         };
         return {
-          content: [{ type: 'text', text: formatMarkdownResult(result) }],
+          content: [{ type: 'text' as const, text: formatMarkdownResult(result) }],
           structuredContent,
         };
       } catch (error) {
@@ -147,7 +142,7 @@ export function createSonarMcpServer({
           ...(result.usage ? { usage: result.usage } : {}),
         };
         return {
-          content: [{ type: 'text', text: formatMarkdownResult(result) }],
+          content: [{ type: 'text' as const, text: formatMarkdownResult(result) }],
           structuredContent,
         };
       } catch (error) {
@@ -169,9 +164,9 @@ export function createSonarMcpServer({
     ({ topic, context }) => ({
       messages: [
         {
-          role: 'user',
+          role: 'user' as const,
           content: {
-            type: 'text',
+            type: 'text' as const,
             text: [
               `Conduct comprehensive deep research on: ${topic}`,
               context ? `Context & constraints: ${context}` : '',

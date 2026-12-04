@@ -14,8 +14,10 @@
     "node": ">=20"
   },
   "scripts": {
-    "start": "node bin/sonar-web-search-mcp.mjs",
-    "test": "node --test test/*.test.mjs"
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "start": "node dist/bin/sonar-web-search-mcp.js",
+    "test": "npm run build && node --test test/*.test.mjs"
   },
   "keywords": [
     "mcp",
@@ -35,5 +37,9 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
   }
 }
